@@ -2,7 +2,9 @@ package grdl
 
 import (
 	"fmt"
+	"math"
 	"os"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -60,11 +62,67 @@ func ParseRuleset(data []byte) (*Ruleset, error) {
 			r.TimeoutMs = 50
 		}
 	}
+	if err := validateFinite(&rs); err != nil {
+		return nil, err
+	}
 	if err := validateParameters(&rs); err != nil {
 		return nil, err
 	}
 	return &rs, nil
 }
+
+// validateFinite rejects NaN and ±Inf in governance parameters and in rule
+// condition values (YAML floats such as .nan/.inf, or strings that parse as
+// non-finite numbers such as "NaN" or "Infinity"). A non-finite bound makes a
+// numeric comparison trivially true or false.
+func validateFinite(rs *Ruleset) error {
+	if gp := rs.GovernanceParameters; gp != nil && gp.Proportionality != nil && !isFinite(gp.Proportionality.AIWeightBound) {
+		return fmt.Errorf("governance_parameters.proportionality.ai_weight_bound must be a finite number, got %v", gp.Proportionality.AIWeightBound)
+	}
+	for _, r := range rs.Rules {
+		if err := conditionFinite(r.Condition); err != nil {
+			return fmt.Errorf("rule %s: %w", r.ID, err)
+		}
+	}
+	return nil
+}
+
+func conditionFinite(c *Condition) error {
+	if c == nil {
+		return nil
+	}
+	if bad, ok := nonFiniteValue(c.Value); ok {
+		return fmt.Errorf("condition on %s has non-finite value %v", c.Field, bad)
+	}
+	for i := range c.Conditions {
+		if err := conditionFinite(&c.Conditions[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// nonFiniteValue reports a NaN or ±Inf in v, or in any element of a list.
+func nonFiniteValue(v interface{}) (interface{}, bool) {
+	switch val := v.(type) {
+	case float64:
+		return val, !isFinite(val)
+	case float32:
+		return val, !isFinite(float64(val))
+	case string:
+		f, err := strconv.ParseFloat(val, 64)
+		return val, err == nil && !isFinite(f)
+	case []interface{}:
+		for _, item := range val {
+			if bad, ok := nonFiniteValue(item); ok {
+				return bad, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func isFinite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 
 // validateParameters checks governance parameter ranges and makes sure every
 // params.* reference in a rule resolves to a configured parameter, so a

@@ -7,7 +7,9 @@ package cfais
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,18 @@ const (
 	Modify         Verdict = "modify"
 	Escalate       Verdict = "escalate"
 )
+
+// ReasonInvalidNumericInput is the EvaluationResult.ReasonCode (and
+// Match.ReasonCode) set when a NaN or ±Inf reached a numeric operator
+// (gt, gte, lt, lte, between, or a scale_source product). Such an
+// evaluation is denied whatever the rule's severity or enforcement mode.
+const ReasonInvalidNumericInput = "invalid_numeric_input"
+
+// errNonFinite marks a NaN or ±Inf operand of a numeric operator. Unlike
+// other evaluation errors, which mean "condition not met", it fails closed.
+var errNonFinite = errors.New("non-finite number")
+
+func isNonFinite(err error) bool { return errors.Is(err, errNonFinite) }
 
 // EvaluationContext holds all data for evaluating an agent action.
 type EvaluationContext struct {
@@ -40,6 +54,7 @@ type EvaluationContext struct {
 // EvaluationResult holds the verdict with full transparency data.
 type EvaluationResult struct {
 	Verdict          Verdict  `json:"verdict"`
+	ReasonCode       string   `json:"reason_code,omitempty"`
 	RuleID           string   `json:"rule_id,omitempty"`
 	RuleName         string   `json:"rule_name,omitempty"`
 	LawsInvoked      []string `json:"laws_invoked"`
@@ -177,6 +192,10 @@ func (e *Engine) evaluateRules(ctx *EvaluationContext) *EvaluationResult {
 		// Evaluate condition
 		if rule.Condition != nil {
 			match, err := e.evalCondition(rule.Condition, ctx)
+			if isNonFinite(err) {
+				// Fail closed: a NaN/Inf must never let an action through.
+				return invalidNumericResult(rule, err)
+			}
 			if err != nil {
 				// Graceful degradation on eval error
 				continue
@@ -242,6 +261,19 @@ func (e *Engine) evaluateRules(ctx *EvaluationContext) *EvaluationResult {
 	}
 }
 
+func invalidNumericResult(rule *ruleEntry, err error) *EvaluationResult {
+	return &EvaluationResult{
+		Verdict:         Deny,
+		ReasonCode:      ReasonInvalidNumericInput,
+		RuleID:          rule.ID,
+		RuleName:        rule.Name,
+		LawsInvoked:     rule.Laws,
+		PolicyRefsCited: rule.PolicyRefs,
+		Explanation:     fmt.Sprintf("Denied: invalid numeric input (%v) while evaluating rule: %s", err, rule.Name),
+		AuditLog:        true,
+	}
+}
+
 // evalCondition evaluates a condition tree against the context.
 func (e *Engine) evalCondition(node *conditionNode, ctx *EvaluationContext) (bool, error) {
 	if node.Logic != "" {
@@ -267,6 +299,9 @@ func (e *Engine) evalComposite(node *conditionNode, ctx *EvaluationContext) (boo
 	case "any_of":
 		for _, child := range node.Children {
 			match, err := e.evalCondition(child, ctx)
+			if isNonFinite(err) {
+				return false, err
+			}
 			if err != nil {
 				continue // skip errored sub-conditions in any_of
 			}
@@ -279,6 +314,9 @@ func (e *Engine) evalComposite(node *conditionNode, ctx *EvaluationContext) (boo
 	case "none_of":
 		for _, child := range node.Children {
 			match, err := e.evalCondition(child, ctx)
+			if isNonFinite(err) {
+				return false, err
+			}
 			if err != nil {
 				continue
 			}
@@ -310,7 +348,11 @@ func (e *Engine) evalAtomic(node *conditionNode, ctx *EvaluationContext) (bool, 
 		if err != nil {
 			return false, fmt.Errorf("scale_source %s: %w", node.ScaleSource, err)
 		}
-		expected = base * scale
+		product := base * scale
+		if math.IsNaN(product) || math.IsInf(product, 0) {
+			return false, fmt.Errorf("scale_source %s: product: %w", node.ScaleSource, errNonFinite)
+		}
+		expected = product
 	}
 
 	switch node.Operator {
@@ -320,24 +362,36 @@ func (e *Engine) evalAtomic(node *conditionNode, ctx *EvaluationContext) (bool, 
 		return fmt.Sprintf("%v", actual) != fmt.Sprintf("%v", expected), nil
 	case "gt":
 		a, b, err := toFloats(actual, expected)
+		if isNonFinite(err) {
+			return false, fmt.Errorf("%s: %w", node.Field, err)
+		}
 		if err != nil {
 			return false, nil // type mismatch → condition not met
 		}
 		return a > b, nil
 	case "gte":
 		a, b, err := toFloats(actual, expected)
+		if isNonFinite(err) {
+			return false, fmt.Errorf("%s: %w", node.Field, err)
+		}
 		if err != nil {
 			return false, nil
 		}
 		return a >= b, nil
 	case "lt":
 		a, b, err := toFloats(actual, expected)
+		if isNonFinite(err) {
+			return false, fmt.Errorf("%s: %w", node.Field, err)
+		}
 		if err != nil {
 			return false, nil
 		}
 		return a < b, nil
 	case "lte":
 		a, b, err := toFloats(actual, expected)
+		if isNonFinite(err) {
+			return false, fmt.Errorf("%s: %w", node.Field, err)
+		}
 		if err != nil {
 			return false, nil
 		}
@@ -355,7 +409,11 @@ func (e *Engine) evalAtomic(node *conditionNode, ctx *EvaluationContext) (bool, 
 		}
 		return fieldExists, nil
 	case "between":
-		return evalBetween(actual, expected)
+		match, err := evalBetween(actual, expected)
+		if isNonFinite(err) {
+			return false, fmt.Errorf("%s: %w", node.Field, err)
+		}
+		return match, err
 	}
 	return false, fmt.Errorf("unknown operator: %s", node.Operator)
 }
@@ -430,7 +488,20 @@ func toFloats(a, b interface{}) (float64, float64, error) {
 	return af, bf, nil
 }
 
+// toFloat converts v to a float64. A NaN or ±Inf result, whether parsed
+// from a string or already a float in the payload, is errNonFinite.
 func toFloat(v interface{}) (float64, error) {
+	f, err := parseNumber(v)
+	if err != nil {
+		return 0, err
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, errNonFinite
+	}
+	return f, nil
+}
+
+func parseNumber(v interface{}) (float64, error) {
 	switch val := v.(type) {
 	case float64:
 		return val, nil
@@ -476,14 +547,23 @@ func evalBetween(actual, expected interface{}) (bool, error) {
 		return false, fmt.Errorf("between requires [low, high]")
 	}
 	a, err := toFloat(actual)
+	if isNonFinite(err) {
+		return false, err
+	}
 	if err != nil {
 		return false, nil
 	}
 	low, err := toFloat(bounds[0])
+	if isNonFinite(err) {
+		return false, err
+	}
 	if err != nil {
 		return false, nil
 	}
 	high, err := toFloat(bounds[1])
+	if isNonFinite(err) {
+		return false, err
+	}
 	if err != nil {
 		return false, nil
 	}

@@ -2,6 +2,8 @@ package grdl
 
 import (
 	"fmt"
+	"sort"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -72,6 +74,7 @@ func Compile(rs *Ruleset, backend Backend) *CompilationResult {
 	for l := range lawSet {
 		laws = append(laws, l)
 	}
+	sort.Strings(laws) // map order varies; keep compiled output reproducible
 
 	infraConfig, infraWarnings := backend.CompileInfrastructure(infra, network, rs)
 	warnings = append(warnings, infraWarnings...)
@@ -111,7 +114,7 @@ func buildCFAISConfig(runtime []Rule, rs *Ruleset, activeLaws []string, backend 
 
 	return map[string]interface{}{
 		"cfais_engine": map[string]interface{}{
-			"version":         "0.4.0",
+			"version":         "0.4.1",
 			"ruleset_id":      rs.ID,
 			"ruleset_version": rs.Version,
 			"framework":       rs.Framework,

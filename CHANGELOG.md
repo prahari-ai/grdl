@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.4.1
+
+**Security: non-finite numbers no longer bypass numeric rules.** Before this
+release, a NaN made every numeric comparison false, so a `gt`/`gte`/`lt`/`lte`/
+`between` rule fed `"NaN"` (or `"Inf"`, `"Infinity"`, a NaN float, …) was
+silently skipped and the action was let through.
+
+- *Evaluation:* when a NaN or ±Inf reaches a numeric operator (`gt`, `gte`,
+  `lt`, `lte`, `between`, or a `scale_source` product, including one that
+  overflows), the whole evaluation is denied, whatever the rule's severity or
+  enforcement mode. The result has `reason_code: invalid_numeric_input`
+  (`cfais.ReasonInvalidNumericInput`) and names the rule; the sidecar returns
+  403. `EvaluateAll` reports that rule with the same `ReasonCode`. Rules not
+  reached under first-match order, and `shadow` rules, are not evaluated, as
+  before.
+- *Load:* `grdl.ParseRuleset` rejects any rule condition value (including list
+  elements and nested conditions) that is NaN or ±Inf, as a YAML float
+  (`.nan`, `.inf`, `-.inf`) or a numeric string (`"NaN"`, `"Infinity"`), and a
+  non-finite `ai_weight_bound`. The error names the rule.
+- Only malformed input behaves differently. Finite type mismatches are still
+  "not met"; hex floats and other parsing quirks are unchanged.
+
+**Reproducible compile output.** The compiled laws list (`stats.laws_covered`)
+is now sorted; it used to follow Go map order and vary between runs.
+
+Version strings (CLI, `Makefile`, compiled `cfais_engine.version`) are 0.4.1.
+
 ## v0.4.0
 
 **Packages exported; no behaviour change.** The loader, compiler and evaluator
