@@ -1,7 +1,7 @@
 .PHONY: build test bench clean docker smoke
 
 BINARY := prahari
-VERSION := 0.4.1
+VERSION := 0.4.2
 LDFLAGS := -s -w
 
 build:

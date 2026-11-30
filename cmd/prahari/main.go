@@ -26,7 +26,7 @@ func main() {
 	case "serve":
 		cmdServe(os.Args[2:])
 	case "version":
-		fmt.Println("prahari 0.4.1")
+		fmt.Println("prahari 0.4.2")
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", os.Args[1])
 		printUsage()

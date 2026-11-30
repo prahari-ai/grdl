@@ -401,3 +401,76 @@ func TestCompiledLawOrderReproducible(t *testing.T) {
 		}
 	}
 }
+
+// EvaluateAll keeps walking after earlier matches, so a NaN or ±Inf that
+// reaches the last rule's numeric operator is still reported as
+// invalid_numeric_input, even when earlier rules already matched and decided
+// Evaluate's verdict.
+func TestEvaluateAllNonFiniteInLastRule(t *testing.T) {
+	e := engineFromYAML(t, `
+id: last
+name: NaN rule last
+rules:
+  - id: a.critical
+    name: matches and denies first
+    scope: act
+    severity: critical
+    condition: {field: payload.flag, operator: eq, value: true}
+  - id: b.medium
+    name: matches too
+    scope: act
+    severity: medium
+    condition: {field: payload.flag, operator: eq, value: true}
+  - id: c.wild_low
+    name: wildcard low, matches
+    scope: "*"
+    severity: low
+    condition: {field: payload.flag, operator: exists, value: true}
+  - id: z.nan
+    name: numeric rule, last
+    scope: "*"
+    severity: low
+    condition: {logic: all_of, conditions: [
+      {field: payload.flag, operator: eq, value: true},
+      {field: payload.n, operator: between, value: [0, 100]}]}
+`)
+	for inName, v := range nonFiniteInputs {
+		ctx := &cfais.EvaluationContext{ActionType: "act",
+			Payload: map[string]interface{}{"flag": true, "n": v}}
+		ms := e.EvaluateAll(ctx)
+		var ids []string
+		for _, m := range ms {
+			ids = append(ids, m.RuleID)
+		}
+		want := []string{"a.critical", "b.medium", "c.wild_low", "z.nan"}
+		if !reflect.DeepEqual(ids, want) {
+			t.Fatalf("%s: EvaluateAll = %v, want %v", inName, ids, want)
+		}
+		for _, m := range ms[:3] {
+			if m.ReasonCode != "" {
+				t.Errorf("%s: %s has reason %q, want none", inName, m.RuleID, m.ReasonCode)
+			}
+		}
+		if last := ms[3]; last.ReasonCode != cfais.ReasonInvalidNumericInput {
+			t.Errorf("%s: last rule reason %q, want %s", inName, last.ReasonCode, cfais.ReasonInvalidNumericInput)
+		}
+		// Evaluate is first-match and stops at a.critical.
+		if r := e.Evaluate(ctx); r.Verdict != cfais.Deny || r.RuleID != "a.critical" || r.ReasonCode != "" {
+			t.Errorf("%s: Evaluate = %s/%s/%q, want deny by a.critical", inName, r.Verdict, r.RuleID, r.ReasonCode)
+		}
+		// For another action type the scoped rules don't apply and the low
+		// wildcard rule doesn't decide, so Evaluate reaches z.nan and denies.
+		ctx.ActionType = "other"
+		r := e.Evaluate(ctx)
+		if r.Verdict != cfais.Deny || r.RuleID != "z.nan" || r.ReasonCode != cfais.ReasonInvalidNumericInput {
+			t.Errorf("%s: other action: got %s/%s/%q, want deny by z.nan", inName, r.Verdict, r.RuleID, r.ReasonCode)
+		}
+		ids = nil
+		for _, m := range e.EvaluateAll(ctx) {
+			ids = append(ids, m.RuleID)
+		}
+		if !reflect.DeepEqual(ids, []string{"c.wild_low", "z.nan"}) {
+			t.Errorf("%s: other action: EvaluateAll = %v", inName, ids)
+		}
+	}
+}

@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.4.2
+
+**Fix: laws and policy references in in-process results.** When a ruleset
+was compiled with `grdl.Compile` and passed straight to `cfais.NewEngine`,
+`EvaluationResult.LawsInvoked`, `EvaluationResult.PolicyRefsCited`, and
+`Match.Laws` / `Match.PolicyRefs` came back empty, because the compiler built
+those lists with Go types the engine did not read. They were filled only when
+the config was loaded from a compiled YAML file. The compiler now emits the
+same shapes as a YAML-decoded config, so both paths give identical results
+(tested on every template). Compiled files are byte-for-byte unchanged apart
+from the version string. Verdicts and rule hits do not change.
+
+**Tests.** `EvaluateAll` reports a NaN/±Inf reaching the last rule's numeric
+operator as `invalid_numeric_input`, even after earlier rules matched.
+
+The Dockerfile `version` label (previously `0.1.0`) now follows the release.
+Version strings (CLI, `Makefile`, compiled `cfais_engine.version`, Dockerfile
+label) are 0.4.2.
+
 ## v0.4.1
 
 **Security: non-finite numbers no longer bypass numeric rules.** Before this
@@ -19,6 +38,12 @@ silently skipped and the action was let through.
   elements and nested conditions) that is NaN or ±Inf, as a YAML float
   (`.nan`, `.inf`, `-.inf`) or a numeric string (`"NaN"`, `"Infinity"`), and a
   non-finite `ai_weight_bound`. The error names the rule.
+- *Note:* the load check applies to every operator, not only numeric ones. A
+  rule value that is a string parsing as NaN or ±Inf (`"NaN"`, `"nan"`,
+  `"Inf"`, `"-inf"`, `"Infinity"`, …) fails to load even under `eq`, `ne`,
+  `in`, `not_in` or `contains`. Other strings, such as `"information"`, are
+  unaffected. A rule that really needs to compare against such a word has to
+  be expressed another way.
 - Only malformed input behaves differently. Finite type mismatches are still
   "not met"; hex floats and other parsing quirks are unchanged.
 

@@ -12,7 +12,7 @@ FROM alpine:3.20
 
 LABEL maintainer="Jagan Mohan Kataru <klk@pramaan.work>"
 LABEL description="Prahari CFAIS Governance Policy Engine for OpenShell"
-LABEL version="0.1.0"
+LABEL version="0.4.2"
 
 RUN apk add --no-cache curl \
  && addgroup -S sandbox && adduser -S sandbox -G sandbox -h /sandbox

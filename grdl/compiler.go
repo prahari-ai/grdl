@@ -114,7 +114,7 @@ func buildCFAISConfig(runtime []Rule, rs *Ruleset, activeLaws []string, backend 
 
 	return map[string]interface{}{
 		"cfais_engine": map[string]interface{}{
-			"version":         "0.4.1",
+			"version":         "0.4.2",
 			"ruleset_id":      rs.ID,
 			"ruleset_version": rs.Version,
 			"framework":       rs.Framework,
@@ -135,7 +135,10 @@ func buildCFAISConfig(runtime []Rule, rs *Ruleset, activeLaws []string, backend 
 }
 
 func serializeRule(r Rule) map[string]interface{} {
-	laws := make([]string, len(r.Laws))
+	// Lists are []interface{}, the shape a YAML-decoded config has, so an
+	// engine built from this map in-process reads them the same way as one
+	// built from the compiled file.
+	laws := make([]interface{}, len(r.Laws))
 	for i, l := range r.Laws {
 		laws[i] = string(l)
 	}
@@ -155,7 +158,7 @@ func serializeRule(r Rule) map[string]interface{} {
 		}
 	}
 	if len(r.PolicyRefs) > 0 {
-		refs := make([]map[string]interface{}, len(r.PolicyRefs))
+		refs := make([]interface{}, len(r.PolicyRefs))
 		for i, p := range r.PolicyRefs {
 			refs[i] = map[string]interface{}{
 				"framework": p.Framework, "provision_id": p.ProvisionID,
