@@ -44,6 +44,23 @@ prahari serve examples/templates/enterprise-agent-governance.grdl.yaml --addr :9
 
 Any agent framework (Gemma 4 + Ollama, OpenClaw, LangChain, CrewAI) calls `POST http://localhost:9700/evaluate` before executing each tool call. Denied actions return 403 with an explanation.
 
+### As a Go library
+
+```go
+import (
+	"github.com/prahari-ai/grdl/cfais"
+	"github.com/prahari-ai/grdl/grdl"
+)
+
+rs, err := grdl.LoadRuleset("examples/templates/agentic-payments.grdl.yaml")
+backend, _ := grdl.GetBackend("standalone")
+engine, err := cfais.NewEngine(grdl.Compile(rs, backend).CFAISConfig)
+
+ctx := &cfais.EvaluationContext{ActionType: "agent_payment", Payload: payload, Context: context}
+result := engine.Evaluate(ctx)    // first-match verdict
+matches := engine.EvaluateAll(ctx) // every matching rule, in rule order
+```
+
 ## Backends
 
 | Backend | Infrastructure enforcement | Use case |

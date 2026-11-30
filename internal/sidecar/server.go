@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/prahari-ai/grdl/internal/cfais"
+	"github.com/prahari-ai/grdl/cfais"
 )
 
 // Server is the CFAIS sidecar HTTP server.

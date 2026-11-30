@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.4.0
+
+**Packages exported; no behaviour change.** The loader, compiler and evaluator
+are now importable from other modules: `internal/grdl` moved to `grdl`
+(`github.com/prahari-ai/grdl/grdl`) and `internal/cfais` moved to `cfais`
+(`github.com/prahari-ai/grdl/cfais`). Their source is unchanged apart from the
+compiled `cfais_engine.version` string; only import paths changed.
+`internal/sidecar` and `cmd/prahari` stay where they are.
+
+**New: `(*cfais.Engine).EvaluateAll`.** Returns every rule whose condition
+matches, as `[]cfais.Match` (rule ID, name, scope, severity, enforcement, laws,
+policy refs), in the order `Evaluate` walks them: rules scoped to the action
+type, then `*` rules, skipping `shadow`. It uses the same condition code;
+`Evaluate` is unchanged and its verdict always equals the first-match verdict
+over the `EvaluateAll` result.
+
+Version strings (CLI, `Makefile`, compiled `cfais_engine.version`) are now
+0.4.0 together.
+
 ## v0.3.0
 
 **Law names now match the CFAIS specification.** The engine uses the seven

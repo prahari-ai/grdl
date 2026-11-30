@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/prahari-ai/grdl/internal/cfais"
-	"github.com/prahari-ai/grdl/internal/grdl"
+	"github.com/prahari-ai/grdl/cfais"
+	"github.com/prahari-ai/grdl/grdl"
 )
 
 // ── Seven laws ────────────────────────────────────────────────────────────

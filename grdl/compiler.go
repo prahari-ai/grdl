@@ -111,7 +111,7 @@ func buildCFAISConfig(runtime []Rule, rs *Ruleset, activeLaws []string, backend 
 
 	return map[string]interface{}{
 		"cfais_engine": map[string]interface{}{
-			"version":         "0.2.0",
+			"version":         "0.4.0",
 			"ruleset_id":      rs.ID,
 			"ruleset_version": rs.Version,
 			"framework":       rs.Framework,

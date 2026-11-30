@@ -3,8 +3,8 @@ package tests
 import (
 	"testing"
 
-	"github.com/prahari-ai/grdl/internal/cfais"
-	"github.com/prahari-ai/grdl/internal/grdl"
+	"github.com/prahari-ai/grdl/cfais"
+	"github.com/prahari-ai/grdl/grdl"
 )
 
 const paymentsTemplate = "agentic-payments.grdl.yaml"

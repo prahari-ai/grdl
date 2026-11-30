@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/prahari-ai/grdl/internal/cfais"
-	"github.com/prahari-ai/grdl/internal/grdl"
+	"github.com/prahari-ai/grdl/cfais"
+	"github.com/prahari-ai/grdl/grdl"
 	"github.com/prahari-ai/grdl/internal/sidecar"
 )
 
@@ -26,7 +26,7 @@ func main() {
 	case "serve":
 		cmdServe(os.Args[2:])
 	case "version":
-		fmt.Println("prahari 0.3.0")
+		fmt.Println("prahari 0.4.0")
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n", os.Args[1])
 		printUsage()
